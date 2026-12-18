@@ -16,15 +16,19 @@ class NetworkClient(private val context: Context) {
     private val prefs: SharedPreferences =
         context.getSharedPreferences("football_analyzer_prefs", Context.MODE_PRIVATE)
 
+    // Увеличенные таймауты (до 6 минут) для полного парсинга и анализа через Ollama
     private val client = OkHttpClient.Builder()
-        .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(20, TimeUnit.SECONDS)
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(360, TimeUnit.SECONDS)
+        .writeTimeout(360, TimeUnit.SECONDS)
+        .callTimeout(360, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(true)
         .build()
 
     private val gson = Gson()
 
     fun getServerIp(): String {
-        return prefs.getString("server_ip", "192.168.1.100") ?: "192.168.1.100"
+        return prefs.getString("server_ip", "192.168.199.107") ?: "192.168.199.107"
     }
 
     fun setServerIp(ip: String) {
@@ -39,6 +43,7 @@ class NetworkClient(private val context: Context) {
 
                 val request = Request.Builder()
                     .url(url)
+                    .header("Connection", "keep-alive")
                     .get()
                     .build()
 
