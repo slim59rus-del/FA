@@ -1,6 +1,7 @@
 package com.analyzer.football
 
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -28,6 +29,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         networkClient = NetworkClient(applicationContext)
 
         setContent {
@@ -56,22 +58,27 @@ class MainActivity : ComponentActivity() {
 fun MainScreen(client: NetworkClient) {
     var matches by remember { mutableStateOf<List<MatchModel>>(emptyList()) }
     var isLoading by remember { mutableStateOf(false) }
+    var isDeepRefreshing by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var showSettingsDialog by remember { mutableStateOf(false) }
 
     val scope = rememberCoroutineScope()
 
     fun loadData(refresh: Boolean) {
+        if (isLoading) return
         scope.launch {
             isLoading = true
+            isDeepRefreshing = refresh
             errorMessage = null
             val result = client.fetchMatches(refresh = refresh)
             result.onSuccess {
                 matches = it
                 isLoading = false
+                isDeepRefreshing = false
             }.onFailure {
                 errorMessage = it.localizedMessage ?: "Ошибка подключения к серверу"
                 isLoading = false
+                isDeepRefreshing = false
             }
         }
     }
@@ -91,10 +98,20 @@ fun MainScreen(client: NetworkClient) {
                     )
                 },
                 actions = {
-                    IconButton(onClick = { loadData(refresh = true) }) {
-                        Icon(Icons.Default.Refresh, contentDescription = "Обновить")
+                    IconButton(
+                        onClick = { loadData(refresh = true) },
+                        enabled = !isLoading
+                    ) {
+                        Icon(
+                            Icons.Default.Refresh,
+                            contentDescription = "Обновить",
+                            tint = if (isLoading) Color.Gray else Color.White
+                        )
                     }
-                    IconButton(onClick = { showSettingsDialog = true }) {
+                    IconButton(
+                        onClick = { showSettingsDialog = true },
+                        enabled = !isLoading
+                    ) {
                         Icon(Icons.Default.Settings, contentDescription = "Настройки IP")
                     }
                 },
@@ -113,10 +130,33 @@ fun MainScreen(client: NetworkClient) {
         ) {
             when {
                 isLoading -> {
-                    CircularProgressIndicator(
-                        modifier = Modifier.align(Alignment.Center),
-                        color = MaterialTheme.colorScheme.primary
-                    )
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        CircularProgressIndicator(
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        if (isDeepRefreshing) {
+                            Spacer(modifier = Modifier.height(16.dp))
+                            Text(
+                                text = "Идёт глубокий парсинг матчей и анализ новостей нейросетью...",
+                                color = Color.White,
+                                fontWeight = FontWeight.SemiBold,
+                                textAlign = TextAlign.Center,
+                                fontSize = 15.sp
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = "Обычно занимает 2–3 минуты. Не закрывайте приложение.",
+                                color = Color.Gray,
+                                textAlign = TextAlign.Center,
+                                fontSize = 13.sp
+                            )
+                        }
+                    }
                 }
                 errorMessage != null -> {
                     Column(
@@ -146,7 +186,7 @@ fun MainScreen(client: NetworkClient) {
                 }
                 matches.isEmpty() -> {
                     Text(
-                        text = "Список матчей пуст",
+                        text = "Список матчей пуст. Нажмите ↻ для парсинга.",
                         color = Color.Gray,
                         modifier = Modifier.align(Alignment.Center)
                     )
@@ -237,7 +277,6 @@ fun MatchCard(match: MatchModel) {
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Прогноз xG
             Text(
                 text = "Ожидаемые голы (xG): ${match.expectedGoals}",
                 fontSize = 13.sp,
@@ -246,7 +285,6 @@ fun MatchCard(match: MatchModel) {
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // Вероятности исходов
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -261,7 +299,6 @@ fun MatchCard(match: MatchModel) {
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // AI сводка
             Text(
                 text = "💡 ${match.aiSummary}",
                 fontSize = 12.sp,
@@ -308,7 +345,7 @@ fun IpConfigDialog(
                     value = ipText,
                     onValueChange = { ipText = it },
                     singleLine = true,
-                    placeholder = { Text("192.168.1.100") }
+                    placeholder = { Text("192.168.199.107") }
                 )
             }
         },
